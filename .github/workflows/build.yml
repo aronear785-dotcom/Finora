@@ -10,71 +10,52 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: 📥 Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 📦 Unzip FINORA project
+      # FINORA.zip doit etre le zip v3 (AGP 9.3.1 + Gradle 9.5.0 + Kotlin 2.4.20)
+      - name: Unzip FINORA
         run: unzip -o FINORA.zip
 
-      - name: ☕ Setup Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: 🚀 Setup Flutter
+      - name: Setup Flutter 3.50.3
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.50.3"
           channel: stable
           cache: true
 
-      - name: 🔎 Check versions
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK components and ninja
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Check versions
         run: |
           flutter --version
           java -version
+          ninja --version
+          cat FINORA/android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: 🔧 Update Gradle
-        working-directory: FINORA
-        run: |
-          sed -i \
-            's#gradle-[0-9.]*-\(bin\|all\)\.zip#gradle-8.14-bin.zip#g' \
-            android/gradle/wrapper/gradle-wrapper.properties
-
-          echo "Gradle configuration:"
-          cat android/gradle/wrapper/gradle-wrapper.properties
-
-      - name: 🔧 Configure Android
-        working-directory: FINORA
-        run: |
-          if [ -f android/app/build.gradle ]; then
-            sed -i -E \
-              's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 36/g' \
-              android/app/build.gradle
-          fi
-
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i -E \
-              's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 36/g' \
-              android/app/build.gradle.kts
-          fi
-
-      - name: 📦 Install dependencies
+      - name: Dependencies
         working-directory: FINORA
         run: flutter pub get
 
-      - name: 🧹 Clean project
+      - name: Build release APK
         working-directory: FINORA
-        run: flutter clean
+        run: flutter build apk --release
 
-      - name: 📦 Get dependencies again
-        working-directory: FINORA
-        run: flutter pub get
-
-      - name: 🏗 Build Release APK
-        working-directory: FINORA
-        run: flutter build apk --release --shrink
-
-      - name: 📤 Upload APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FINORA-APK

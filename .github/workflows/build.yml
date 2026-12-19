@@ -56,7 +56,6 @@ jobs:
             exit 1
           fi
 
-          echo "SDK Manager found."
           bash "$SDKMANAGER" --version
 
       # 6. Accept Android SDK licenses
@@ -64,8 +63,6 @@ jobs:
         shell: bash
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-
-          echo "Accepting Android SDK licenses..."
 
           set +e
           set +o pipefail
@@ -75,19 +72,17 @@ jobs:
           set -e
 
           if [ "$STATUS" -ne 0 ]; then
-            echo "License acceptance command returned an error."
+            echo "License acceptance failed."
             exit 1
           fi
 
-          echo "License processing completed."
+          echo "Licenses processed successfully."
 
       # 7. Install Android SDK components
       - name: Install Android SDK components
         shell: bash
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-
-          echo "Installing Android SDK components..."
 
           bash "$SDKMANAGER" --install \
             "platforms;android-36" \
@@ -98,7 +93,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build
 
-      # 8. Check versions
+      # 8. Configure Gradle memory
+      - name: Configure Gradle memory
+        shell: bash
+        run: |
+          GRADLE_PROPERTIES="FINORA/android/gradle.properties"
+
+          touch "$GRADLE_PROPERTIES"
+
+          sed -i '/^org.gradle.jvmargs=/d' "$GRADLE_PROPERTIES"
+          sed -i '/^org.gradle.workers.max=/d' "$GRADLE_PROPERTIES"
+          sed -i '/^org.gradle.parallel=/d' "$GRADLE_PROPERTIES"
+          sed -i '/^org.gradle.vfs.watch=/d' "$GRADLE_PROPERTIES"
+
+          cat >> "$GRADLE_PROPERTIES" <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1024m -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          org.gradle.vfs.watch=false
+          EOF
+
+          echo "===== GRADLE MEMORY SETTINGS ====="
+          cat "$GRADLE_PROPERTIES"
+
+      # 9. Check versions
       - name: Check versions
         shell: bash
         run: |
@@ -117,17 +135,21 @@ jobs:
           echo "===== GRADLE ====="
           cat FINORA/android/gradle/wrapper/gradle-wrapper.properties
 
-      # 9. Get Flutter dependencies
+          echo "===== MEMORY ====="
+          free -h
+
+      # 10. Get Flutter dependencies
       - name: Dependencies
         working-directory: FINORA
         run: flutter pub get
 
-      # 10. Build release APK
+      # 11. Build release APK
       - name: Build release APK
         working-directory: FINORA
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release --no-pub
 
-      # 11. Upload APK
+      # 12. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

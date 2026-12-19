@@ -56,9 +56,8 @@ jobs:
             exit 1
           fi
 
-          chmod +x "$SDKMANAGER"
-
-          "$SDKMANAGER" --version
+          echo "SDK Manager found."
+          bash "$SDKMANAGER" --version
 
       # 6. Accept Android SDK licenses
       - name: Accept Android SDK licenses
@@ -66,16 +65,21 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
+          echo "Accepting Android SDK licenses..."
+
           set +e
-          yes | "$SDKMANAGER" --licenses
-          LICENSE_STATUS=${PIPESTATUS[1]}
+          set +o pipefail
+          yes | bash "$SDKMANAGER" --licenses
+          set -o pipefail
+          STATUS=$?
           set -e
 
-          echo "License command exit status: $LICENSE_STATUS"
-
-          if [ "$LICENSE_STATUS" -ne 0 ]; then
-            echo "WARNING: License acceptance needs verification."
+          if [ "$STATUS" -ne 0 ]; then
+            echo "License acceptance command returned an error."
+            exit 1
           fi
+
+          echo "License processing completed."
 
       # 7. Install Android SDK components
       - name: Install Android SDK components
@@ -83,7 +87,9 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          "$SDKMANAGER" --install \
+          echo "Installing Android SDK components..."
+
+          bash "$SDKMANAGER" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;28.2.13676358" \
@@ -94,6 +100,7 @@ jobs:
 
       # 8. Check versions
       - name: Check versions
+        shell: bash
         run: |
           echo "===== FLUTTER ====="
           flutter --version
@@ -102,7 +109,7 @@ jobs:
           java -version
 
           echo "===== ANDROID SDK ====="
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
+          bash "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
 
           echo "===== NINJA ====="
           ninja --version
@@ -110,7 +117,7 @@ jobs:
           echo "===== GRADLE ====="
           cat FINORA/android/gradle/wrapper/gradle-wrapper.properties
 
-      # 9. Get dependencies
+      # 9. Get Flutter dependencies
       - name: Dependencies
         working-directory: FINORA
         run: flutter pub get

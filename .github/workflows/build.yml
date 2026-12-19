@@ -17,8 +17,7 @@ jobs:
 
       # 2. Extract FINORA project
       - name: Unzip FINORA
-        run: |
-          unzip -o FINORA.zip
+        run: unzip -o FINORA.zip
 
       # 3. Setup Java 17
       - name: Setup Java 17
@@ -35,35 +34,56 @@ jobs:
           channel: stable
           cache: true
 
-      # 5. Configure existing Android SDK
+      # 5. Configure Android SDK
       - name: Configure Android SDK
+        shell: bash
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
 
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-          echo "Checking Android SDK..."
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          ls -la "$ANDROID_HOME/cmdline-tools/latest/bin/"
+          echo "Checking SDK Manager..."
 
-          sdkmanager --version
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found!"
+            exit 1
+          fi
+
+          chmod +x "$SDKMANAGER"
+
+          "$SDKMANAGER" --version
 
       # 6. Accept Android SDK licenses
       - name: Accept Android SDK licenses
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          echo "Android SDK license processing completed."
+          set +e
+          yes | "$SDKMANAGER" --licenses
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -e
 
-      # 7. Install required Android components
+          echo "License command exit status: $LICENSE_STATUS"
+
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "WARNING: License acceptance needs verification."
+          fi
+
+      # 7. Install Android SDK components
       - name: Install Android SDK components
+        shell: bash
         run: |
-          sdkmanager --install \
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          "$SDKMANAGER" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;28.2.13676358" \
@@ -72,7 +92,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build
 
-      # 8. Check environment
+      # 8. Check versions
       - name: Check versions
         run: |
           echo "===== FLUTTER ====="
@@ -82,7 +102,7 @@ jobs:
           java -version
 
           echo "===== ANDROID SDK ====="
-          sdkmanager --version
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
 
           echo "===== NINJA ====="
           ninja --version
@@ -90,22 +110,17 @@ jobs:
           echo "===== GRADLE ====="
           cat FINORA/android/gradle/wrapper/gradle-wrapper.properties
 
-          echo "===== FLUTTER DOCTOR ====="
-          flutter doctor -v
-
-      # 9. Get Flutter dependencies
+      # 9. Get dependencies
       - name: Dependencies
         working-directory: FINORA
-        run: |
-          flutter pub get
+        run: flutter pub get
 
       # 10. Build release APK
       - name: Build release APK
         working-directory: FINORA
-        run: |
-          flutter build apk --release
+        run: flutter build apk --release
 
-      # 11. Upload APK artifact
+      # 11. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
